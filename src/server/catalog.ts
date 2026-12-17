@@ -1,4 +1,4 @@
-import { getDb } from "./db";
+import { getDb, NOW_ISO, tx, type Db } from "./db";
 import { getMedia, type Media } from "./media";
 import { slugify } from "@/lib/slug";
 import { reasonLabel as reasonText } from "@/lib/promotion-rules";
@@ -55,22 +55,23 @@ function parseList(v: unknown): string[] {
   }
 }
 
-export function listCategories(): Category[] {
-  return getDb().prepare("SELECT id, name, slug, sort FROM categories ORDER BY sort, name").all() as Category[];
+export async function listCategories(): Promise<Category[]> {
+  return (await getDb()).all<Category>("SELECT id, name, slug, sort FROM categories ORDER BY sort, name");
 }
 
 /** Promoções no ar agora, indexadas por peça (regra de não-empilhamento garante uma por peça). */
-export function activePromosByProduct(now = new Date()): Map<number, ActivePromo> {
+export async function activePromosByProduct(now = new Date()): Promise<Map<number, ActivePromo>> {
   const iso = now.toISOString();
-  const rows = getDb()
-    .prepare(
+  const rows = await (await getDb())
+    .all(
       `SELECT pi.product_id, pi.original_cents, pi.promo_cents, pi.percent,
               p.id AS promotion_id, p.title, p.ends_at, p.conditions, p.reason, p.reason_other, p.show_reason
          FROM promotion_items pi JOIN promotions p ON p.id = pi.promotion_id
         WHERE p.status = 'published' AND p.starts_at <= ? AND p.ends_at > ?
         ORDER BY p.starts_at DESC`,
-    )
-    .all(iso, iso) as Row[];
+      iso,
+      iso,
+    );
   const map = new Map<number, ActivePromo>();
   for (const r of rows) {
     const pid = r.product_id as number;
@@ -90,16 +91,17 @@ export function activePromosByProduct(now = new Date()): Map<number, ActivePromo
 }
 
 
-function hydrate(rows: Row[], opts: { withPromo?: boolean } = {}): Product[] {
+async function hydrate(rows: Row[], opts: { withPromo?: boolean } = {}): Promise<Product[]> {
   if (!rows.length) return [];
-  const db = getDb();
+  const db = await getDb();
   const ids = rows.map((r) => r.id as number);
-  const imgRows = db
-    .prepare(`SELECT product_id, media_id FROM product_images WHERE product_id IN (${ids.map(() => "?").join(",")}) ORDER BY sort`)
-    .all(...ids) as { product_id: number; media_id: number }[];
-  const media = getMedia(imgRows.map((r) => r.media_id));
-  const cats = new Map(listCategories().map((c) => [c.id, c]));
-  const promos = opts.withPromo === false ? new Map() : activePromosByProduct();
+  const imgRows = await db.all<{ product_id: number; media_id: number }>(
+    `SELECT product_id, media_id FROM product_images WHERE product_id IN (${ids.map(() => "?").join(",")}) ORDER BY sort`,
+    ...ids,
+  );
+  const media = await getMedia(imgRows.map((r) => r.media_id));
+  const cats = new Map((await listCategories()).map((c) => [c.id, c]));
+  const promos = opts.withPromo === false ? new Map<number, ActivePromo>() : await activePromosByProduct();
   return rows.map((r) => {
     const id = r.id as number;
     return {
@@ -140,7 +142,7 @@ export type ProductFilters = {
   limit?: number;
 };
 
-export function listPublishedProducts(f: ProductFilters = {}): Product[] {
+export async function listPublishedProducts(f: ProductFilters = {}): Promise<Product[]> {
   const where = ["p.status = 'published'"];
   const args: (string | number)[] = [];
   if (f.category) {
@@ -149,13 +151,12 @@ export function listPublishedProducts(f: ProductFilters = {}): Product[] {
   }
   if (f.isNew) where.push("p.is_new = 1");
   if (f.featured) where.push("p.is_featured = 1");
-  const rows = getDb()
-    .prepare(
-      `SELECT p.* FROM products p LEFT JOIN categories c ON c.id = p.category_id
-        WHERE ${where.join(" AND ")} ORDER BY p.sort, p.created_at DESC`,
-    )
-    .all(...args) as Row[];
-  let list = hydrate(rows);
+  const rows = await (await getDb()).all(
+    `SELECT p.* FROM products p LEFT JOIN categories c ON c.id = p.category_id
+      WHERE ${where.join(" AND ")} ORDER BY p.sort, p.created_at DESC`,
+    ...args,
+  );
+  let list = await hydrate(rows);
   const norm = (s: string) => s.trim().toLowerCase();
   if (f.size) list = list.filter((p) => p.sizes.some((s) => norm(s) === norm(f.size!)));
   if (f.color) list = list.filter((p) => p.colors.some((s) => norm(s) === norm(f.color!)));
@@ -166,12 +167,12 @@ export function listPublishedProducts(f: ProductFilters = {}): Product[] {
 }
 
 /** Facetas existentes de fato no catálogo publicado (filtros só aparecem se houver dados). */
-export function catalogFacets() {
-  const all = listPublishedProducts();
+export async function catalogFacets() {
+  const all = await listPublishedProducts();
   const uniq = (xs: string[]) => [...new Map(xs.map((x) => [x.trim().toLowerCase(), x.trim()])).values()].filter(Boolean);
   const usedCats = new Set(all.map((p) => p.categoryId));
   return {
-    categories: listCategories().filter((c) => usedCats.has(c.id)),
+    categories: (await listCategories()).filter((c) => usedCats.has(c.id)),
     sizes: uniq(all.flatMap((p) => p.sizes)),
     colors: uniq(all.flatMap((p) => p.colors)).sort((a, b) => a.localeCompare(b, "pt-BR")),
     occasions: [...new Set(all.flatMap((p) => p.occasions))],
@@ -181,34 +182,34 @@ export function catalogFacets() {
   };
 }
 
-export function getPublishedProductBySlug(slug: string): Product | null {
-  const row = getDb().prepare("SELECT * FROM products WHERE slug = ? AND status = 'published'").get(slug) as Row | undefined;
-  return row ? hydrate([row])[0] : null;
+export async function getPublishedProductBySlug(slug: string): Promise<Product | null> {
+  const row = await (await getDb()).get("SELECT * FROM products WHERE slug = ? AND status = 'published'", slug);
+  return row ? (await hydrate([row]))[0] : null;
 }
 
-export function getProductsByIds(ids: number[], publishedOnly = true): Product[] {
+export async function getProductsByIds(ids: number[], publishedOnly = true): Promise<Product[]> {
+  ids = ids.filter((x) => Number.isInteger(x));
   if (!ids.length) return [];
-  const rows = getDb()
-    .prepare(
-      `SELECT * FROM products WHERE id IN (${ids.map(() => "?").join(",")}) ${publishedOnly ? "AND status = 'published'" : ""}`,
-    )
-    .all(...ids) as Row[];
-  const list = hydrate(rows);
+  const rows = await (await getDb()).all(
+    `SELECT * FROM products WHERE id IN (${ids.map(() => "?").join(",")}) ${publishedOnly ? "AND status = 'published'" : ""}`,
+    ...ids,
+  );
+  const list = await hydrate(rows);
   return ids.map((id) => list.find((p) => p.id === id)).filter((p): p is Product => !!p);
 }
 
 /* ------------------------------- Admin ------------------------------- */
 
-export function adminListProducts(): Product[] {
-  const rows = getDb()
-    .prepare("SELECT * FROM products ORDER BY CASE status WHEN 'published' THEN 0 WHEN 'draft' THEN 1 ELSE 2 END, sort, created_at DESC")
-    .all() as Row[];
+export async function adminListProducts(): Promise<Product[]> {
+  const rows = await (await getDb()).all(
+    "SELECT * FROM products ORDER BY CASE status WHEN 'published' THEN 0 WHEN 'draft' THEN 1 ELSE 2 END, sort, created_at DESC",
+  );
   return hydrate(rows);
 }
 
-export function adminGetProduct(id: number): Product | null {
-  const row = getDb().prepare("SELECT * FROM products WHERE id = ?").get(id) as Row | undefined;
-  return row ? hydrate([row])[0] : null;
+export async function adminGetProduct(id: number): Promise<Product | null> {
+  const row = await (await getDb()).get("SELECT * FROM products WHERE id = ?", id);
+  return row ? (await hydrate([row]))[0] : null;
 }
 
 export type ProductInput = {
@@ -228,20 +229,17 @@ export type ProductInput = {
   imageIds: number[];
 };
 
-function uniqueSlug(table: "products" | "looks", base: string, exceptId?: number): string {
-  const db = getDb();
+async function uniqueSlug(db: Db, table: "products" | "looks" | "categories", base: string, exceptId?: number): Promise<string> {
   let slug = slugify(base);
   let n = 2;
-  while (db.prepare(`SELECT id FROM ${table} WHERE slug = ? AND id != ?`).get(slug, exceptId ?? -1)) {
+  while (await db.get(`SELECT id FROM ${table} WHERE slug = ? AND id != ?`, slug, exceptId ?? -1)) {
     slug = `${slugify(base)}-${n++}`;
   }
   return slug;
 }
 
-export function saveProduct(id: number | null, input: ProductInput): number {
-  const db = getDb();
-  db.exec("BEGIN IMMEDIATE");
-  try {
+export async function saveProduct(id: number | null, input: ProductInput): Promise<number> {
+  return tx(async (db) => {
     const vals = [
       input.name,
       input.description,
@@ -259,49 +257,46 @@ export function saveProduct(id: number | null, input: ProductInput): number {
     ];
     let pid: number;
     if (id == null) {
-      const slug = uniqueSlug("products", input.name);
-      const r = db
-        .prepare(
-          `INSERT INTO products (name, description, category_id, price_cents, show_price, colors, sizes, occasions, styles,
-             is_new, is_featured, status, sort, slug) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-        )
-        .run(...vals, slug);
-      pid = Number(r.lastInsertRowid);
+      const slug = await uniqueSlug(db, "products", input.name);
+      const r = await db.get<{ id: number }>(
+        `INSERT INTO products (name, description, category_id, price_cents, show_price, colors, sizes, occasions, styles,
+           is_new, is_featured, status, sort, slug) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`,
+        ...vals,
+        slug,
+      );
+      pid = r!.id;
     } else {
-      db.prepare(
+      await db.run(
         `UPDATE products SET name=?, description=?, category_id=?, price_cents=?, show_price=?, colors=?, sizes=?, occasions=?,
-           styles=?, is_new=?, is_featured=?, status=?, sort=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?`,
-      ).run(...vals, id);
+           styles=?, is_new=?, is_featured=?, status=?, sort=?, updated_at=${NOW_ISO} WHERE id=?`,
+        ...vals,
+        id,
+      );
       pid = id;
     }
-    db.prepare("DELETE FROM product_images WHERE product_id = ?").run(pid);
-    const ins = db.prepare("INSERT OR IGNORE INTO product_images (product_id, media_id, sort) VALUES (?, ?, ?)");
-    input.imageIds.forEach((mid, i) => ins.run(pid, mid, i));
-    db.exec("COMMIT");
+    await db.run("DELETE FROM product_images WHERE product_id = ?", pid);
+    for (const [i, mid] of input.imageIds.entries()) {
+      await db.run("INSERT INTO product_images (product_id, media_id, sort) VALUES (?, ?, ?) ON CONFLICT DO NOTHING", pid, mid, i);
+    }
     return pid;
-  } catch (e) {
-    db.exec("ROLLBACK");
-    throw e;
-  }
+  });
 }
 
-export function setProductStatus(id: number, status: ProductStatus) {
-  getDb().prepare("UPDATE products SET status = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?").run(status, id);
+export async function setProductStatus(id: number, status: ProductStatus) {
+  await (await getDb()).run(`UPDATE products SET status = ?, updated_at = ${NOW_ISO} WHERE id = ?`, status, id);
 }
 
 /* ------------------------------ Categorias ----------------------------- */
 
-export function saveCategory(id: number | null, name: string, sort: number) {
-  const db = getDb();
-  let slug = slugify(name);
-  let n = 2;
-  while (db.prepare("SELECT id FROM categories WHERE slug = ? AND id != ?").get(slug, id ?? -1)) slug = `${slugify(name)}-${n++}`;
-  if (id == null) db.prepare("INSERT INTO categories (name, slug, sort) VALUES (?, ?, ?)").run(name, slug, sort);
-  else db.prepare("UPDATE categories SET name = ?, slug = ?, sort = ? WHERE id = ?").run(name, slug, sort, id);
+export async function saveCategory(id: number | null, name: string, sort: number) {
+  const db = await getDb();
+  const slug = await uniqueSlug(db, "categories", name, id ?? undefined);
+  if (id == null) await db.run("INSERT INTO categories (name, slug, sort) VALUES (?, ?, ?)", name, slug, sort);
+  else await db.run("UPDATE categories SET name = ?, slug = ?, sort = ? WHERE id = ?", name, slug, sort, id);
 }
 
-export function deleteCategory(id: number) {
-  getDb().prepare("DELETE FROM categories WHERE id = ?").run(id);
+export async function deleteCategory(id: number) {
+  await (await getDb()).run("DELETE FROM categories WHERE id = ?", id);
 }
 
 /* --------------------------------- Looks -------------------------------- */
@@ -320,14 +315,19 @@ export type Look = {
   products: Product[];
 };
 
-function hydrateLooks(rows: Row[], publishedProductsOnly: boolean): Look[] {
-  const db = getDb();
-  const media = getMedia(rows.map((r) => r.media_id as number | null));
+async function hydrateLooks(rows: Row[], publishedProductsOnly: boolean): Promise<Look[]> {
+  if (!rows.length) return [];
+  const db = await getDb();
+  const media = await getMedia(rows.map((r) => r.media_id as number | null));
+  const ids = rows.map((r) => r.id as number);
+  const items = await db.all<{ look_id: number; product_id: number }>(
+    `SELECT look_id, product_id FROM look_items WHERE look_id IN (${ids.map(() => "?").join(",")}) ORDER BY sort`,
+    ...ids,
+  );
+  const products = new Map((await getProductsByIds([...new Set(items.map((i) => i.product_id))], publishedProductsOnly)).map((p) => [p.id, p]));
   return rows.map((r) => {
     const id = r.id as number;
-    const productIds = (db.prepare("SELECT product_id FROM look_items WHERE look_id = ? ORDER BY sort").all(id) as {
-      product_id: number;
-    }[]).map((x) => x.product_id);
+    const productIds = items.filter((i) => i.look_id === id).map((i) => i.product_id);
     return {
       id,
       slug: r.slug as string,
@@ -339,71 +339,78 @@ function hydrateLooks(rows: Row[], publishedProductsOnly: boolean): Look[] {
       isDemo: !!r.is_demo,
       sort: r.sort as number,
       productIds,
-      products: getProductsByIds(productIds, publishedProductsOnly),
+      products: productIds.map((pid) => products.get(pid)).filter((p): p is Product => !!p),
     };
   });
 }
 
-export function listPublishedLooks(): Look[] {
-  const rows = getDb().prepare("SELECT * FROM looks WHERE status = 'published' ORDER BY sort, created_at DESC").all() as Row[];
-  return hydrateLooks(rows, true).filter((l) => l.products.length > 0);
+export async function listPublishedLooks(): Promise<Look[]> {
+  const rows = await (await getDb()).all("SELECT * FROM looks WHERE status = 'published' ORDER BY sort, created_at DESC");
+  return (await hydrateLooks(rows, true)).filter((l) => l.products.length > 0);
 }
 
-export function getPublishedLookBySlug(slug: string): Look | null {
-  const row = getDb().prepare("SELECT * FROM looks WHERE slug = ? AND status = 'published'").get(slug) as Row | undefined;
-  const look = row ? hydrateLooks([row], true)[0] : null;
+export async function getPublishedLookBySlug(slug: string): Promise<Look | null> {
+  const row = await (await getDb()).get("SELECT * FROM looks WHERE slug = ? AND status = 'published'", slug);
+  const look = row ? (await hydrateLooks([row], true))[0] : null;
   return look && look.products.length ? look : null;
 }
 
-export function looksForProduct(productId: number): Look[] {
-  const rows = getDb()
-    .prepare(
-      `SELECT l.* FROM looks l JOIN look_items li ON li.look_id = l.id
-        WHERE li.product_id = ? AND l.status = 'published' ORDER BY l.sort`,
-    )
-    .all(productId) as Row[];
-  return hydrateLooks(rows, true).filter((l) => l.products.length > 1);
+export async function looksForProduct(productId: number): Promise<Look[]> {
+  const rows = await (await getDb()).all(
+    `SELECT l.* FROM looks l JOIN look_items li ON li.look_id = l.id
+      WHERE li.product_id = ? AND l.status = 'published' ORDER BY l.sort`,
+    productId,
+  );
+  return (await hydrateLooks(rows, true)).filter((l) => l.products.length > 1);
 }
 
-export function adminListLooks(): Look[] {
-  return hydrateLooks(getDb().prepare("SELECT * FROM looks ORDER BY sort, created_at DESC").all() as Row[], false);
+export async function adminListLooks(): Promise<Look[]> {
+  return hydrateLooks(await (await getDb()).all("SELECT * FROM looks ORDER BY sort, created_at DESC"), false);
 }
 
-export function adminGetLook(id: number): Look | null {
-  const row = getDb().prepare("SELECT * FROM looks WHERE id = ?").get(id) as Row | undefined;
-  return row ? hydrateLooks([row], false)[0] : null;
+export async function adminGetLook(id: number): Promise<Look | null> {
+  const row = await (await getDb()).get("SELECT * FROM looks WHERE id = ?", id);
+  return row ? (await hydrateLooks([row], false))[0] : null;
 }
 
-export function saveLook(
+export async function saveLook(
   id: number | null,
   input: { title: string; description: string; mediaId: number | null; status: ProductStatus; sort: number; productIds: number[] },
-): number {
-  const db = getDb();
-  db.exec("BEGIN IMMEDIATE");
-  try {
+): Promise<number> {
+  return tx(async (db) => {
     let lid: number;
     if (id == null) {
-      const r = db
-        .prepare("INSERT INTO looks (title, description, media_id, status, sort, slug) VALUES (?,?,?,?,?,?)")
-        .run(input.title, input.description, input.mediaId, input.status, input.sort, uniqueSlug("looks", input.title));
-      lid = Number(r.lastInsertRowid);
+      const slug = await uniqueSlug(db, "looks", input.title);
+      const r = await db.get<{ id: number }>(
+        "INSERT INTO looks (title, description, media_id, status, sort, slug) VALUES (?,?,?,?,?,?) RETURNING id",
+        input.title,
+        input.description,
+        input.mediaId,
+        input.status,
+        input.sort,
+        slug,
+      );
+      lid = r!.id;
     } else {
-      db.prepare(
-        "UPDATE looks SET title=?, description=?, media_id=?, status=?, sort=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?",
-      ).run(input.title, input.description, input.mediaId, input.status, input.sort, id);
+      await db.run(
+        `UPDATE looks SET title=?, description=?, media_id=?, status=?, sort=?, updated_at=${NOW_ISO} WHERE id=?`,
+        input.title,
+        input.description,
+        input.mediaId,
+        input.status,
+        input.sort,
+        id,
+      );
       lid = id;
     }
-    db.prepare("DELETE FROM look_items WHERE look_id = ?").run(lid);
-    const ins = db.prepare("INSERT OR IGNORE INTO look_items (look_id, product_id, sort) VALUES (?, ?, ?)");
-    input.productIds.forEach((pid, i) => ins.run(lid, pid, i));
-    db.exec("COMMIT");
+    await db.run("DELETE FROM look_items WHERE look_id = ?", lid);
+    for (const [i, pid] of input.productIds.entries()) {
+      await db.run("INSERT INTO look_items (look_id, product_id, sort) VALUES (?, ?, ?) ON CONFLICT DO NOTHING", lid, pid, i);
+    }
     return lid;
-  } catch (e) {
-    db.exec("ROLLBACK");
-    throw e;
-  }
+  });
 }
 
-export function deleteLook(id: number) {
-  getDb().prepare("DELETE FROM looks WHERE id = ?").run(id);
+export async function deleteLook(id: number) {
+  await (await getDb()).run("DELETE FROM looks WHERE id = ?", id);
 }

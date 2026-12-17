@@ -18,7 +18,7 @@ export default async function NewLook() {
           <h1>Novo look</h1>
         </div>
       </div>
-      <LookForm products={pickableProducts()} v={{ id: null, title: "", description: "", status: "draft", sort: 0, productIds: [], photo: null }} />
+      <LookForm products={(await pickableProducts())} v={{ id: null, title: "", description: "", status: "draft", sort: 0, productIds: [], photo: null }} />
     </>
   );
 }

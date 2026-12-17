@@ -1,4 +1,4 @@
-import { getDb } from "./db";
+import { getDb, NOW_ISO } from "./db";
 import type { SiteSettings } from "@/lib/site-types";
 
 /**
@@ -47,8 +47,8 @@ export const DEFAULT_SETTINGS: SiteSettings = {
   storeMediaIds: [],
 };
 
-export function getSettings(): SiteSettings {
-  const row = getDb().prepare("SELECT value FROM settings WHERE key = 'site'").get() as { value: string } | undefined;
+export async function getSettings(): Promise<SiteSettings> {
+  const row = await (await getDb()).get<{ value: string }>("SELECT value FROM settings WHERE key = 'site'");
   if (!row) return DEFAULT_SETTINGS;
   try {
     return { ...DEFAULT_SETTINGS, ...(JSON.parse(row.value) as Partial<SiteSettings>) };
@@ -57,13 +57,12 @@ export function getSettings(): SiteSettings {
   }
 }
 
-export function saveSettings(s: SiteSettings): void {
-  getDb()
-    .prepare(
-      `INSERT INTO settings (key, value, updated_at) VALUES ('site', ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'))
-       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
-    )
-    .run(JSON.stringify(s));
+export async function saveSettings(s: SiteSettings): Promise<void> {
+  await (await getDb()).run(
+    `INSERT INTO settings (key, value, updated_at) VALUES ('site', ?, ${NOW_ISO})
+     ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+    JSON.stringify(s),
+  );
 }
 
 /** Valor público de um campo: só se verificado. */

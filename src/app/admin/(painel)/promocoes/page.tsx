@@ -24,7 +24,7 @@ export default async function AdminPromotions({ searchParams }: { searchParams: 
   await requireUser();
   const sp = await searchParams;
   const tab = TABS.find((t) => t.key === sp.aba) ?? TABS[0];
-  const all = listPromotions();
+  const all = (await listPromotions());
   const list = all.filter((p) => tab.match.includes(p.effective));
   const count = (t: (typeof TABS)[number]) => all.filter((p) => t.match.includes(p.effective)).length;
 

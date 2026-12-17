@@ -12,9 +12,9 @@ export const metadata: Metadata = {
   alternates: { canonical: "/a-carmella" },
 };
 
-export default function AboutPage() {
-  const s = getSettings();
-  const media = getMedia(s.aboutMediaIds);
+export default async function AboutPage() {
+  const s = (await getSettings());
+  const media = (await getMedia(s.aboutMediaIds));
   const photos = s.aboutMediaIds.map((id) => media.get(id)).filter((m) => !!m);
   // O texto histórico só vai ao ar depois de aprovado pelas proprietárias no painel.
   const paragraphs = s.aboutApproved ? s.aboutBody.split(/\n{2,}/).filter(Boolean) : [];

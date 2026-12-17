@@ -4,7 +4,6 @@ import { IconWhats } from "@/components/icons";
 import { ProductCard } from "@/components/site/ProductCard";
 import { formatDay } from "@/lib/time";
 import { waLink } from "@/lib/whatsapp";
-import { getProductsByIds } from "@/server/catalog";
 import { listActivePromotionsPublic } from "@/server/promotions";
 import { getSettings, pub } from "@/server/settings";
 
@@ -14,9 +13,9 @@ export const metadata: Metadata = {
   alternates: { canonical: "/promocoes" },
 };
 
-export default function PromotionsPage() {
-  const promos = listActivePromotionsPublic();
-  const s = getSettings();
+export default async function PromotionsPage() {
+  const promos = (await listActivePromotionsPublic());
+  const s = (await getSettings());
   const whats = waLink(pub(s.whatsapp), "Olá, Carmella! Gostaria de ser avisada sobre as próximas promoções.");
 
   return (
@@ -38,7 +37,7 @@ export default function PromotionsPage() {
         {promos.length ? (
           <div className="promo-list">
             {promos.map((promo) => {
-              const products = getProductsByIds(promo.items.map((i) => i.productId)).filter((p) => p.promo?.promotionId === promo.id);
+              const products = promo.products.filter((p) => p.promo?.promotionId === promo.id);
               if (!products.length) return null;
               const maxOff = Math.max(...promo.items.map((i) => i.percent));
               return (

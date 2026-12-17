@@ -20,14 +20,14 @@ export default async function CuradoriaPage({ searchParams }: { searchParams: SP
   const ocasiao = typeof sp.ocasiao === "string" && OCCASIONS.some((o) => o.value === sp.ocasiao) ? sp.ocasiao : undefined;
   const estiloRaw = typeof sp.estilo === "string" ? sp.estilo : undefined;
   const estilo = estiloRaw && (estiloRaw === "todos" || STYLES.some((s) => s.value === estiloRaw)) ? estiloRaw : undefined;
-  const s = getSettings();
+  const s = (await getSettings());
 
-  let results: ReturnType<typeof listPublishedProducts> = [];
+  let results: Awaited<ReturnType<typeof listPublishedProducts>> = [];
   let relaxed = false;
   if (ocasiao && estilo) {
-    results = listPublishedProducts({ occasion: ocasiao, style: estilo === "todos" ? undefined : estilo });
+    results = (await listPublishedProducts({ occasion: ocasiao, style: estilo === "todos" ? undefined : estilo }));
     if (!results.length && estilo !== "todos") {
-      results = listPublishedProducts({ occasion: ocasiao });
+      results = (await listPublishedProducts({ occasion: ocasiao }));
       relaxed = results.length > 0;
     }
   }

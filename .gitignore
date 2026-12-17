@@ -40,11 +40,8 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# dados locais (banco SQLite, uploads, fotos originais, backups e credenciais de teste)
+# dados locais (banco PGlite, SQLite antigo, fotos originais, backups e credenciais de teste)
 /data/
-
-# cópia do banco e das fotos usada só no deploy da apresentação na Vercel
-# (tem o hash da senha de teste e fotos da modelo sem autorização registrada)
 /deploy-data/
 
 # o exemplo de variáveis de ambiente pode ser versionado

@@ -34,7 +34,7 @@ export async function saveProductAction(_: FormState, f: FormData): Promise<Form
   if (priceRaw && (priceCents == null || priceCents <= 0)) fieldErrors.price = "Preço inválido. Use o formato 299,90.";
   const status = STATUSES.includes(f.get("status") as ProductStatus) ? (f.get("status") as ProductStatus) : "draft";
   const categoryId = Number(f.get("categoryId")) || null;
-  if (categoryId && !getDb().prepare("SELECT id FROM categories WHERE id = ?").get(categoryId)) fieldErrors.categoryId = "Categoria inválida.";
+  if (categoryId && !(await (await getDb()).get("SELECT id FROM categories WHERE id = ?", categoryId))) fieldErrors.categoryId = "Categoria inválida.";
   if (Object.keys(fieldErrors).length) return { error: "Revise os campos destacados.", fieldErrors };
 
   let newIds: number[] = [];
@@ -47,7 +47,7 @@ export async function saveProductAction(_: FormState, f: FormData): Promise<Form
   const keep = ids(f, "imageIds");
   const occasionsAllowed = new Set<string>(OCCASIONS.map((o) => o.value));
   const stylesAllowed = new Set<string>(STYLES.map((o) => o.value));
-  const pid = saveProduct(id, {
+  const pid = await saveProduct(id, {
     name,
     description: str(f, "description", 3000),
     categoryId,
@@ -70,7 +70,7 @@ export async function saveProductAction(_: FormState, f: FormData): Promise<Form
 export async function productStatusAction(id: number, status: ProductStatus) {
   await requireUser();
   if (!STATUSES.includes(status)) return;
-  setProductStatus(id, status);
+  await setProductStatus(id, status);
   revalidatePath("/", "layout");
 }
 
@@ -79,14 +79,14 @@ export async function saveCategoryAction(_: FormState, f: FormData): Promise<For
   await requireUser();
   const name = str(f, "name", 60);
   if (!name) return { error: "Informe o nome da categoria." };
-  saveCategory(Number(f.get("id")) || null, name, Number(f.get("sort")) || 0);
+  await saveCategory(Number(f.get("id")) || null, name, Number(f.get("sort")) || 0);
   revalidatePath("/", "layout");
   return { ok: "Categoria salva." };
 }
 
 export async function deleteCategoryAction(id: number) {
   await requireUser();
-  deleteCategory(id);
+  await deleteCategory(id);
   revalidatePath("/", "layout");
 }
 
@@ -108,14 +108,14 @@ export async function saveLookAction(_: FormState, f: FormData): Promise<FormSta
     if (e instanceof UploadError) return { error: e.message };
     throw e;
   }
-  const lid = saveLook(id, { title, description: str(f, "description", 500), mediaId, status, sort: Number(f.get("sort")) || 0, productIds });
+  const lid = await saveLook(id, { title, description: str(f, "description", 500), mediaId, status, sort: Number(f.get("sort")) || 0, productIds });
   revalidatePath("/", "layout");
   redirect(`/admin/looks/${lid}?ok=1`);
 }
 
 export async function deleteLookAction(id: number) {
   await requireUser();
-  deleteLook(id);
+  await deleteLook(id);
   revalidatePath("/", "layout");
   redirect("/admin/looks");
 }

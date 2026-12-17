@@ -8,7 +8,7 @@ const LABEL = { draft: "Rascunho", published: "Publicado", archived: "Arquivado"
 
 export default async function AdminLooks() {
   await requireUser();
-  const looks = adminListLooks();
+  const looks = (await adminListLooks());
   return (
     <>
       <div className="admin-head">

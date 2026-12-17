@@ -1,5 +1,9 @@
-import { getDb } from "../src/server/db";
+import { closeDb, getDb } from "../src/server/db";
 
-const db = getDb(); // getDb() aplica as migrations pendentes
-const v = (db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version;
-console.log(`Banco pronto (versão ${v}).`);
+// getDb() aplica as migrations pendentes
+getDb()
+  .then(async (db) => {
+    const r = await db.get<{ v: number }>("SELECT max(version)::int AS v FROM carmella.schema_migrations");
+    console.log(`Banco pronto (versão ${r?.v ?? 0}).`);
+  })
+  .finally(closeDb);

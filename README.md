@@ -14,7 +14,7 @@ para as proprietárias gerenciarem peças, looks, dados da loja e, principalment
 | Camada | Escolha | Por quê |
 | --- | --- | --- |
 | App | Next.js 16 (App Router, Server Actions), React 19, TypeScript | Um projeto só para site e painel; renderização no servidor, SEO e segurança. |
-| Banco | SQLite via `node:sqlite` (nativo do Node ≥ 22.13) | Zero custo, zero serviço externo, arquivo único fácil de copiar/backup. Migrations versionadas em `src/server/db/migrations.ts`. |
+| Banco | Postgres: Supabase (plano gratuito) em produção; PGlite (Postgres embutido) no computador e nos testes | Mesmo SQL nos dois. Tabelas no schema `carmella` (fora da API pública do Supabase, com RLS ligado). Fotos (WebP) guardadas no próprio banco e servidas por `/media/…` com cache longo. Migrations versionadas em `src/server/db/migrations.ts`. |
 | Imagens | `sharp` → WebP em 480/960/1600/2400 px | Fotos leves no celular sem alterar cor/proporção. Servidas por `/media/…` com cache imutável. |
 | Autenticação | Sessões no banco + cookie `httpOnly`, senha com `scrypt` | Sem provedor pago. Verificação no servidor em toda página e ação do painel; limite de 5 tentativas/15 min. |
 | Testes | Vitest | Regras de preço, datas/fuso, status, conflitos, repositório e upload. |
@@ -27,7 +27,7 @@ Requisitos: **Node.js 22.13+** (testado com Node 26) e npm.
 
 ```bash
 npm install
-npm run db:migrate                     # cria data/carmella.db
+npm run db:migrate                     # sem DATABASE_URL: cria o banco local em data/pglite
 npm run create-owner -- --email voce@exemplo.com --name "Seu nome"   # pede a senha no terminal
 npm run dev                            # http://localhost:3000  ·  painel em /admin
 ```
@@ -57,14 +57,19 @@ ficam fora do sitemap e aparecem como pendência no painel até serem removidos.
 | `npm run create-owner -- --email … --name … [--role admin]` | Cria usuária ou redefine a senha (pede a senha sem exibir; ou use `OWNER_PASSWORD`) |
 | `npm run seed:demo [-- --remove]` | Dados de demonstração |
 | `npm run seed:apresentacao` | Versão de apresentação com fotos reais (ver docs/PENDENCIAS.md) |
+| `npm run import:sqlite [-- --from … --uploads …]` | Copia dados da versão antiga (SQLite + pasta de fotos) para o banco atual |
 
 ## Variáveis de ambiente
 
-Veja [`.env.example`](.env.example). Nenhuma é secreta:
+Veja [`.env.example`](.env.example):
 
+- `DATABASE_URL` — **secreta.** Conexão do Postgres (Supabase, modo *Transaction pooler*). Sem ela, o site usa o banco local
+  em `data/pglite` (só no computador; na Vercel o site se recusa a iniciar sem ela).
 - `SITE_URL` — URL pública (SEO, sitemap, link enviado no WhatsApp). **Obrigatória em produção.**
-- `DATA_DIR` — pasta persistente do banco e das fotos (padrão `./data`).
-- `DATABASE_PATH` — opcional, caminho do arquivo do banco.
+- `NOINDEX=1` — opcional, tira o site dos buscadores (versão de apresentação).
+
+Os scripts (`npm run …`) não leem `.env.local` sozinhos. Para rodá-los contra o Supabase:
+`npx tsx --env-file=.env.local scripts/<script>.ts`.
 
 ## Estrutura
 
@@ -96,38 +101,17 @@ scripts/                migrate, create-owner, seed-demo
 
 ## Publicar (deploy)
 
-O banco é um arquivo SQLite e as fotos ficam em disco, então a hospedagem precisa de **disco persistente**
-(não funciona em hospedagem “serverless” como Vercel/Netlify sem trocar a camada de dados).
+Produção: **Vercel** (projeto `carmella-boutique`, ligado ao GitHub) + **Supabase** (projeto `carmella`, São Paulo, plano gratuito).
+Cada push na branch `main` publica o site. O que é alterado no painel fica salvo no Supabase.
 
-Opções sem custo ou de baixo custo, a decidir com a loja:
+Variáveis no projeto Vercel: `DATABASE_URL` (secreta), `SITE_URL`, `NOINDEX=1` (enquanto for apresentação).
 
-1. **VPS pequena** (ou servidor já contratado) com Node 22.13+: `npm ci && npm run build && npm start`
-   atrás de um proxy HTTPS (Caddy/Nginx), `DATA_DIR` num diretório com backup.
-2. **Plataformas com volume persistente** (Render, Railway, Fly.io etc.) — verificar preço atual do disco.
-3. Migrar a camada de dados para Postgres gerenciado (ex.: Supabase, plano gratuito) e as fotos para um
-   storage de objetos. Os acessos ao banco estão concentrados em `src/server/*`, o que facilita a troca.
+Limites do plano gratuito do Supabase: o projeto **pausa depois de 7 dias sem acesso** (reativar em
+*Restore* no painel do Supabase); 500 MB de banco. Cada foto enviada ocupa cerca de 0,5–1 MB (todas as versões).
 
-Checklist antes de divulgar: definir `SITE_URL`; criar a usuária proprietária; remover a demonstração
-(`npm run seed:demo -- --remove`); confirmar os dados em *Dados da loja*; aprovar o texto *A Carmella*;
-enviar logo e fotos autorizadas; configurar backup diário de `DATA_DIR`.
+Checklist antes de divulgar: definir `SITE_URL`; criar a usuária proprietária e remover a conta de teste; remover a
+demonstração (`npm run seed:demo -- --remove`); confirmar os dados em *Dados da loja*; aprovar o texto *A Carmella*;
+enviar logo e fotos autorizadas; tirar `NOINDEX`.
 
-Backup: copie a pasta `DATA_DIR` (com o servidor parado, ou use `sqlite3 carmella.db ".backup copia.db"`).
-
-## Versão de apresentação na Vercel
-
-Publicada em https://carmella-boutique.vercel.app (fora dos buscadores: `NOINDEX=1`).
-A Vercel não tem disco persistente, então o site leva um retrato do banco e das fotos (`deploy-data/`),
-copiado para `/tmp` quando o servidor inicia. **Mudanças feitas no painel publicado são temporárias**:
-somem quando a Vercel reinicia o servidor. Para atualizar a apresentação, edite localmente e publique de novo:
-
-```bash
-npm run snapshot                       # gera deploy-data/ a partir do banco local
-npx vercel deploy --prod               # publica
-```
-
-Variáveis no projeto Vercel: `DATA_DIR=/tmp/carmella`, `SEED_DATA_DIR=deploy-data`, `NOINDEX=1`, `SITE_URL`.
-O projeto Vercel está ligado ao GitHub, mas `deploy-data/` fica fora do repositório (tem o hash da senha de teste
-e fotos sem autorização registrada). Por isso o `ignoreCommand` do `vercel.json` pula os deploys vindos de push:
-sem ele, cada push publicaria um site vazio. Os deploys continuam saindo do computador, com o comando acima.
-
-Para o site definitivo, use hospedagem com disco ou um banco na nuvem (ver “Publicar”).
+Backup: o plano gratuito do Supabase não guarda backups para restaurar. Para uma cópia, use
+`pg_dump` com a `DATABASE_URL` (ou *Database → Backups* em planos pagos).

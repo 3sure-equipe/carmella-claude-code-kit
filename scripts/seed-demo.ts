@@ -7,25 +7,20 @@
  *   npm run seed:demo -- --remove   apaga todos os itens de demonstração
  */
 import sharp from "sharp";
-import { getDb } from "../src/server/db";
+import { closeDb, getDb, type Db } from "../src/server/db";
 import { saveProduct, saveCategory, listCategories, saveLook } from "../src/server/catalog";
 import { saveUpload } from "../src/server/media";
 import { savePromotion } from "../src/server/promotions";
 import { validatePromotion } from "../src/lib/promotion-input";
 import { dateToStoreLocal } from "../src/lib/time";
 
-const db = getDb();
-
-if (process.argv.includes("--remove")) {
-  const looks = db.prepare("DELETE FROM looks WHERE is_demo = 1").run().changes;
-  const promos = db
-    .prepare(
-      "DELETE FROM promotions WHERE id IN (SELECT DISTINCT pi.promotion_id FROM promotion_items pi JOIN products p ON p.id = pi.product_id WHERE p.is_demo = 1)",
-    )
-    .run().changes;
-  const prods = db.prepare("DELETE FROM products WHERE is_demo = 1").run().changes;
+async function remove(db: Db) {
+  const looks = await db.run("DELETE FROM looks WHERE is_demo = 1");
+  const promos = await db.run(
+    "DELETE FROM promotions WHERE id IN (SELECT DISTINCT pi.promotion_id FROM promotion_items pi JOIN products p ON p.id = pi.product_id WHERE p.is_demo = 1)",
+  );
+  const prods = await db.run("DELETE FROM products WHERE is_demo = 1");
   console.log(`Removidos: ${prods} peças, ${looks} looks, ${promos} promoções de demonstração.`);
-  process.exit(0);
 }
 
 async function demoImage(label: string, bg: string, fg: string): Promise<number> {
@@ -42,18 +37,20 @@ async function demoImage(label: string, bg: string, fg: string): Promise<number>
 }
 
 async function main() {
-  const ensureCat = (name: string, sort: number) => {
-    let c = listCategories().find((x) => x.name === name);
+  const db = await getDb();
+  if (process.argv.includes("--remove")) return remove(db);
+  const ensureCat = async (name: string, sort: number) => {
+    let c = (await listCategories()).find((x) => x.name === name);
     if (!c) {
-      saveCategory(null, name, sort);
-      c = listCategories().find((x) => x.name === name)!;
+      await saveCategory(null, name, sort);
+      c = (await listCategories()).find((x) => x.name === name)!;
     }
     return c.id;
   };
-  const vestidos = ensureCat("Vestidos", 1);
-  const conjuntos = ensureCat("Conjuntos", 2);
-  const alfaiataria = ensureCat("Alfaiataria", 3);
-  const blusas = ensureCat("Blusas", 4);
+  const vestidos = await ensureCat("Vestidos", 1);
+  const conjuntos = await ensureCat("Conjuntos", 2);
+  const alfaiataria = await ensureCat("Alfaiataria", 3);
+  const blusas = await ensureCat("Blusas", 4);
 
   const palette = [
     ["#5a4034", "#f8f3eb"],
@@ -75,7 +72,7 @@ async function main() {
   for (const [i, it] of items.entries()) {
     const [bg, fg] = palette[i % palette.length];
     const img = await demoImage(it.name.replace(" Exemplo", ""), bg, fg);
-    const id = saveProduct(null, {
+    const id = await saveProduct(null, {
       name: it.name,
       description: "Peça de DEMONSTRAÇÃO para testar o site. Substitua por peças reais no painel.",
       categoryId: it.cat,
@@ -91,11 +88,11 @@ async function main() {
       sort: i,
       imageIds: [img],
     });
-    db.prepare("UPDATE products SET is_demo = 1 WHERE id = ?").run(id);
+    await db.run("UPDATE products SET is_demo = 1 WHERE id = ?", id);
     ids.push(id);
   }
   const lookImg = await demoImage("Look de trabalho", "#3d2b22", "#f8f3eb");
-  const lid = saveLook(null, {
+  const lid = await saveLook(null, {
     title: "Look de trabalho (exemplo)",
     description: "Combinação de demonstração para testar “Monte seu look”.",
     mediaId: lookImg,
@@ -103,9 +100,9 @@ async function main() {
     sort: 0,
     productIds: [ids[3], ids[4], ids[5]],
   });
-  db.prepare("UPDATE looks SET is_demo = 1 WHERE id = ?").run(lid);
+  await db.run("UPDATE looks SET is_demo = 1 WHERE id = ?", lid);
 
-  const owner = db.prepare("SELECT id FROM users ORDER BY id LIMIT 1").get() as { id: number } | undefined;
+  const owner = await db.get<{ id: number }>("SELECT id FROM users ORDER BY id LIMIT 1");
   const now = new Date();
   const v = validatePromotion({
     title: "Troca de coleção (exemplo)",
@@ -122,8 +119,8 @@ async function main() {
       { productId: ids[2], originalCents: 45990, promoCents: null },
     ],
   });
-  if (v.ok) savePromotion(null, v.value, true, owner?.id ?? null);
+  if (v.ok) await savePromotion(null, v.value, true, owner?.id ?? null);
   console.log(`Demonstração criada: ${ids.length} peças, 1 look e 1 promoção (todos marcados como demonstração).`);
 }
 
-main();
+main().finally(closeDb);

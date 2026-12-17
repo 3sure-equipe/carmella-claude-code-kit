@@ -10,8 +10,8 @@ export const metadata: Metadata = {
   alternates: { canonical: "/looks" },
 };
 
-export default function LooksPage() {
-  const looks = listPublishedLooks();
+export default async function LooksPage() {
+  const looks = (await listPublishedLooks());
   return (
     <>
       <header className="page-head">

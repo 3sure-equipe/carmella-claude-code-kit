@@ -13,7 +13,7 @@ export default async function EditProduct({ params, searchParams }: { params: Pr
   await requireUser();
   const id = Number((await params).id);
   const sp = await searchParams;
-  const p = Number.isInteger(id) ? adminGetProduct(id) : null;
+  const p = Number.isInteger(id) ? (await adminGetProduct(id)) : null;
   if (!p) notFound();
   return (
     <>
@@ -37,7 +37,7 @@ export default async function EditProduct({ params, searchParams }: { params: Pr
       ) : null}
       <ProductForm
         key={p.updatedAt}
-        categories={listCategories()}
+        categories={(await listCategories())}
         v={{
           id: p.id,
           name: p.name,

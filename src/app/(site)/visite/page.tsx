@@ -20,9 +20,9 @@ const NEEDED = [
   { title: "Detalhes", hint: "Madeira, cortinas, provador." },
 ];
 
-export default function VisitPage() {
-  const s = getSettings();
-  const media = getMedia(s.storeMediaIds);
+export default async function VisitPage() {
+  const s = (await getSettings());
+  const media = (await getMedia(s.storeMediaIds));
   const photos = s.storeMediaIds.map((id) => media.get(id)).filter((m) => !!m);
   const address = pub(s.address);
   const hours = pub(s.hours);

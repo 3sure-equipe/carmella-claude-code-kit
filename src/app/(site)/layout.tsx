@@ -9,9 +9,9 @@ import { getSettings, pub } from "@/server/settings";
 // Conteúdo vem do painel: renderiza a cada requisição (promoções expiram em tempo real).
 export const dynamic = "force-dynamic";
 
-export default function SiteLayout({ children }: { children: React.ReactNode }) {
-  const s = getSettings();
-  const logo = getOneMedia(s.logoMediaId);
+export default async function SiteLayout({ children }: { children: React.ReactNode }) {
+  const s = (await getSettings());
+  const logo = (await getOneMedia(s.logoMediaId));
   const whats = waLink(pub(s.whatsapp), "Olá, Carmella! Vim pelo site e gostaria de atendimento.");
   return (
     <>

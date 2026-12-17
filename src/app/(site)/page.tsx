@@ -13,22 +13,22 @@ import { getMedia, getOneMedia } from "@/server/media";
 import { listActivePromotionsPublic } from "@/server/promotions";
 import { getSettings, pub } from "@/server/settings";
 
-export default function HomePage() {
-  const s = getSettings();
-  const hero = getOneMedia(s.heroMediaId);
-  const storeMedia = getMedia(s.storeMediaIds);
+export default async function HomePage() {
+  const s = (await getSettings());
+  const hero = (await getOneMedia(s.heroMediaId));
+  const storeMedia = (await getMedia(s.storeMediaIds));
   const storePhotos = s.storeMediaIds.map((id) => storeMedia.get(id)).filter((m) => !!m);
-  const aboutMedia = getOneMedia(s.aboutMediaIds[0]);
+  const aboutMedia = (await getOneMedia(s.aboutMediaIds[0]));
   const whats = waLink(pub(s.whatsapp), "Olá, Carmella! Vim pelo site e gostaria de conhecer as novidades.");
-  const promos = listActivePromotionsPublic();
-  const promoProducts = listPublishedProducts({ promo: true });
+  const promos = (await listActivePromotionsPublic());
+  const promoProducts = (await listPublishedProducts({ promo: true }));
 
-  let highlights = listPublishedProducts({ isNew: true, limit: 8 });
+  let highlights = (await listPublishedProducts({ isNew: true, limit: 8 }));
   if (highlights.length < 4) {
-    const more = listPublishedProducts({ limit: 8 }).filter((p) => !highlights.some((h) => h.id === p.id));
+    const more = (await listPublishedProducts({ limit: 8 })).filter((p) => !highlights.some((h) => h.id === p.id));
     highlights = [...highlights, ...more].slice(0, 8);
   }
-  const looks = listPublishedLooks().slice(0, 2);
+  const looks = (await listPublishedLooks()).slice(0, 2);
   const address = pub(s.address);
   const hours = pub(s.hours);
   const soonestEnd = promos.length ? promos.reduce((a, b) => (a.endsAt < b.endsAt ? a : b)).endsAt : null;

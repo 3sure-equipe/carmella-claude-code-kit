@@ -17,9 +17,10 @@ export async function loginAction(_: LoginState, form: FormData): Promise<LoginS
   if (await isRateLimited(email)) {
     return { error: "Muitas tentativas. Aguarde 15 minutos e tente novamente.", email };
   }
-  const user = getDb().prepare("SELECT id, password_hash FROM users WHERE email = ?").get(email) as
-    | { id: number; password_hash: string }
-    | undefined;
+  const user = await (await getDb()).get<{ id: number; password_hash: string }>(
+    "SELECT id, password_hash FROM users WHERE lower(email) = ?",
+    email,
+  );
   const ok = await verifyPassword(password, user?.password_hash ?? DUMMY);
   if (!user || !ok) {
     await registerFailedAttempt(email);
@@ -42,15 +43,15 @@ export async function changePasswordAction(_: PasswordState, form: FormData): Pr
   const current = String(form.get("current") ?? "");
   const next = String(form.get("next") ?? "");
   const confirm = String(form.get("confirm") ?? "");
-  const row = getDb().prepare("SELECT password_hash FROM users WHERE id = ?").get(user.id) as { password_hash: string };
+  const db = await getDb();
+  const row = (await db.get<{ password_hash: string }>("SELECT password_hash FROM users WHERE id = ?", user.id))!;
   if (!(await verifyPassword(current, row.password_hash))) return { error: "A senha atual não confere." };
   const problem = passwordProblems(next);
   if (problem) return { error: problem };
   if (next !== confirm) return { error: "A confirmação não é igual à nova senha." };
-  const db = getDb();
-  db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(await hashPassword(next), user.id);
+  await db.run("UPDATE users SET password_hash = ? WHERE id = ?", await hashPassword(next), user.id);
   // encerra as outras sessões e mantém a atual renovada
-  db.prepare("DELETE FROM sessions WHERE user_id = ?").run(user.id);
+  await db.run("DELETE FROM sessions WHERE user_id = ?", user.id);
   await createSession(user.id);
   return { ok: true };
 }

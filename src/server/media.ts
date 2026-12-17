@@ -1,8 +1,6 @@
 import { randomBytes } from "node:crypto";
-import fs from "node:fs";
-import path from "node:path";
 import sharp, { type Metadata, type Sharp } from "sharp";
-import { dataDir, getDb } from "./db";
+import { getDb, tx } from "./db";
 
 export type Media = {
   id: number;
@@ -19,11 +17,7 @@ const TARGET_WIDTHS = [480, 960, 1600, 2400];
 const MAX_BYTES = 12 * 1024 * 1024;
 const ACCEPTED = new Set(["image/jpeg", "image/png", "image/webp", "image/avif"]);
 
-export function uploadsDir() {
-  return path.join(dataDir(), "uploads");
-}
-
-export const FILE_RE = /^[a-z0-9]{16}-\d{2,4}\.webp$/;
+export const FILE_RE = /^([a-z0-9]{16})-(\d{2,4})\.webp$/;
 
 function rowToMedia(r: Record<string, unknown>): Media {
   return {
@@ -38,23 +32,52 @@ function rowToMedia(r: Record<string, unknown>): Media {
   };
 }
 
-export function getMedia(ids: (number | null | undefined)[]): Map<number, Media> {
-  const clean = [...new Set(ids.filter((x): x is number => typeof x === "number"))];
+export async function getMedia(ids: (number | null | undefined)[]): Promise<Map<number, Media>> {
+  const clean = [...new Set(ids.filter((x): x is number => typeof x === "number" && Number.isInteger(x)))];
   const map = new Map<number, Media>();
   if (!clean.length) return map;
-  const rows = getDb()
-    .prepare(`SELECT * FROM media WHERE id IN (${clean.map(() => "?").join(",")})`)
-    .all(...clean) as Record<string, unknown>[];
+  const rows = await (await getDb()).all(
+    `SELECT id, key, width, height, widths, alt, source, license FROM media WHERE id IN (${clean.map(() => "?").join(",")})`,
+    ...clean,
+  );
   for (const r of rows) map.set(r.id as number, rowToMedia(r));
   return map;
 }
 
-export function getOneMedia(id: number | null | undefined): Media | null {
+export async function getOneMedia(id: number | null | undefined): Promise<Media | null> {
   if (id == null) return null;
-  return getMedia([id]).get(id) ?? null;
+  return (await getMedia([id])).get(id) ?? null;
+}
+
+/** Bytes de uma versão WebP (rota /media/[file]). */
+export async function getMediaFile(key: string, width: number): Promise<Uint8Array | null> {
+  const row = await (await getDb()).get<{ data: Uint8Array }>("SELECT data FROM media_files WHERE key = ? AND width = ?", key, width);
+  return row ? row.data : null;
 }
 
 export class UploadError extends Error {}
+
+/** Grava a foto e suas versões já geradas (usado também pela importação de dados). */
+export async function insertMedia(
+  m: { key: string; width: number; height: number; widths: number[]; alt: string; source: string; license: string },
+  files: { width: number; data: Uint8Array }[],
+): Promise<Media> {
+  const id = await tx(async (db) => {
+    const r = await db.get<{ id: number }>(
+      "INSERT INTO media (key, width, height, widths, alt, source, license) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id",
+      m.key,
+      m.width,
+      m.height,
+      JSON.stringify(m.widths),
+      m.alt,
+      m.source,
+      m.license,
+    );
+    for (const f of files) await db.run("INSERT INTO media_files (key, width, data) VALUES (?, ?, ?)", m.key, f.width, f.data);
+    return r!.id;
+  });
+  return (await getOneMedia(id))!;
+}
 
 /** Valida, corrige orientação e gera versões WebP responsivas (sem alterar cor/proporção). */
 export async function saveUpload(file: File, meta: { alt: string; source?: string; license?: string }): Promise<Media> {
@@ -79,36 +102,34 @@ export async function saveUpload(file: File, meta: { alt: string; source?: strin
   const widths = TARGET_WIDTHS.filter((w) => w < width);
   widths.push(Math.min(width, 2400));
   const unique = [...new Set(widths)].sort((a, b) => a - b);
-  fs.mkdirSync(uploadsDir(), { recursive: true });
+  const files: { width: number; data: Uint8Array }[] = [];
   for (const w of unique) {
-    await sharp(input)
-      .rotate()
-      .resize({ width: w, withoutEnlargement: true })
-      .webp({ quality: 82 })
-      .toFile(path.join(uploadsDir(), `${key}-${w}.webp`));
+    const data = await sharp(input).rotate().resize({ width: w, withoutEnlargement: true }).webp({ quality: 82 }).toBuffer();
+    files.push({ width: w, data });
   }
-  const res = getDb()
-    .prepare("INSERT INTO media (key, width, height, widths, alt, source, license) VALUES (?, ?, ?, ?, ?, ?, ?)")
-    .run(key, width, height, JSON.stringify(unique), meta.alt.trim(), meta.source?.trim() ?? "", meta.license?.trim() ?? "");
-  return getOneMedia(Number(res.lastInsertRowid))!;
+  return insertMedia(
+    { key, width, height, widths: unique, alt: meta.alt.trim(), source: meta.source?.trim() ?? "", license: meta.license?.trim() ?? "" },
+    files,
+  );
 }
 
-export function updateMediaMeta(id: number, meta: { alt: string; source: string; license: string }) {
-  getDb().prepare("UPDATE media SET alt = ?, source = ?, license = ? WHERE id = ?").run(meta.alt, meta.source, meta.license, id);
+export async function updateMediaMeta(id: number, meta: { alt: string; source: string; license: string }) {
+  await (await getDb()).run("UPDATE media SET alt = ?, source = ?, license = ? WHERE id = ?", meta.alt, meta.source, meta.license, id);
 }
 
-export function listAllMedia(): (Media & { usage: string[] })[] {
-  const db = getDb();
-  const rows = db.prepare("SELECT * FROM media ORDER BY id DESC").all() as Record<string, unknown>[];
+export async function listAllMedia(): Promise<(Media & { usage: string[] })[]> {
+  const db = await getDb();
+  const rows = await db.all("SELECT id, key, width, height, widths, alt, source, license FROM media ORDER BY id DESC");
+  const prods = await db.all<{ media_id: number; name: string }>(
+    "SELECT pi.media_id, p.name FROM product_images pi JOIN products p ON p.id = pi.product_id",
+  );
+  const looks = await db.all<{ media_id: number; title: string }>("SELECT media_id, title FROM looks WHERE media_id IS NOT NULL");
   return rows.map((r) => {
     const m = rowToMedia(r);
-    const usage: string[] = [];
-    const prods = db
-      .prepare("SELECT p.name FROM product_images pi JOIN products p ON p.id = pi.product_id WHERE pi.media_id = ?")
-      .all(m.id) as { name: string }[];
-    for (const p of prods) usage.push(`Peça: ${p.name}`);
-    const looks = db.prepare("SELECT title FROM looks WHERE media_id = ?").all(m.id) as { title: string }[];
-    for (const l of looks) usage.push(`Look: ${l.title}`);
+    const usage = [
+      ...prods.filter((p) => p.media_id === m.id).map((p) => `Peça: ${p.name}`),
+      ...looks.filter((l) => l.media_id === m.id).map((l) => `Look: ${l.title}`),
+    ];
     return { ...m, usage };
   });
 }

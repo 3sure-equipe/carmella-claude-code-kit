@@ -2,8 +2,8 @@ import { adminListProducts } from "./catalog";
 import { mediaUrl } from "./media-url";
 
 /** Lista de peças no formato do seletor de promoções/looks. */
-export function pickableProducts() {
-  return adminListProducts()
+export async function pickableProducts() {
+  return (await adminListProducts())
     .filter((p) => p.status !== "archived")
     .map((p) => ({
       id: p.id,

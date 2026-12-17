@@ -6,9 +6,9 @@ import { getSettings, pub } from "@/server/settings";
 
 export const metadata: Metadata = { title: "Favoritos", robots: { index: false } };
 
-export default function FavoritesPage() {
-  const products = listPublishedProducts();
-  const s = getSettings();
+export default async function FavoritesPage() {
+  const products = (await listPublishedProducts());
+  const s = (await getSettings());
   return (
     <>
       <header className="page-head">

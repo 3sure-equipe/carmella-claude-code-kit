@@ -9,8 +9,8 @@ export const metadata: Metadata = { title: "Dados da loja" };
 
 export default async function StoreSettings() {
   await requireUser();
-  const s = getSettings();
-  const all = getMedia([s.heroMediaId, s.logoMediaId, ...s.aboutMediaIds, ...s.storeMediaIds]);
+  const s = (await getSettings());
+  const all = (await getMedia([s.heroMediaId, s.logoMediaId, ...s.aboutMediaIds, ...s.storeMediaIds]));
   const toImg = (ids: (number | null)[]) =>
     ids
       .map((id) => (id == null ? undefined : all.get(id)))

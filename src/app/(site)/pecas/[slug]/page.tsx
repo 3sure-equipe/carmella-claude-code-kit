@@ -18,7 +18,7 @@ type Params = Promise<{ slug: string }>;
 
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const { slug } = await params;
-  const p = getPublishedProductBySlug(slug);
+  const p = (await getPublishedProductBySlug(slug));
   if (!p) return { title: "Peça não encontrada" };
   const img = p.images[0];
   return {
@@ -32,12 +32,12 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
 
 export default async function ProductPage({ params }: { params: Params }) {
   const { slug } = await params;
-  const p = getPublishedProductBySlug(slug);
+  const p = (await getPublishedProductBySlug(slug));
   if (!p) notFound();
-  const s = getSettings();
-  const looks = looksForProduct(p.id);
+  const s = (await getSettings());
+  const looks = (await looksForProduct(p.id));
   const related = p.category
-    ? listPublishedProducts({ category: p.category.slug }).filter((x) => x.id !== p.id).slice(0, 4)
+    ? (await listPublishedProducts({ category: p.category.slug })).filter((x) => x.id !== p.id).slice(0, 4)
     : [];
   const url = `${siteUrl()}/pecas/${p.slug}`;
 

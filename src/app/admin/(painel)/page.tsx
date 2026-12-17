@@ -10,10 +10,10 @@ export const metadata: Metadata = { title: "Início" };
 
 export default async function Dashboard() {
   const user = await requireUser();
-  const promos = listPromotions();
-  const products = adminListProducts();
-  const looks = adminListLooks();
-  const s = getSettings();
+  const promos = (await listPromotions());
+  const products = (await adminListProducts());
+  const looks = (await adminListLooks());
+  const s = (await getSettings());
   const active = promos.filter((p) => p.effective === "active");
   const scheduled = promos.filter((p) => p.effective === "scheduled");
   const published = products.filter((p) => p.status === "published");

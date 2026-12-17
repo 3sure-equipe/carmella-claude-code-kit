@@ -14,7 +14,7 @@ export default async function AdminProducts({ searchParams }: { searchParams: Pr
   await requireUser();
   const sp = await searchParams;
   const q = (sp.q ?? "").trim().toLowerCase();
-  const all = adminListProducts();
+  const all = (await adminListProducts());
   const list = q ? all.filter((p) => `${p.name} ${p.ref} ${p.category?.name ?? ""}`.toLowerCase().includes(q)) : all;
   return (
     <>

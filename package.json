@@ -13,17 +13,19 @@
     "create-owner": "tsx scripts/create-owner.ts",
     "seed:demo": "tsx scripts/seed-demo.ts",
     "seed:apresentacao": "tsx scripts/seed-apresentacao.ts",
-    "snapshot": "tsx scripts/snapshot.ts",
-    "check": "npm run lint && npm run typecheck && npm test && npm run build"
+    "check": "npm run lint && npm run typecheck && npm test && npm run build",
+    "import:sqlite": "tsx scripts/import-sqlite.ts"
   },
   "dependencies": {
     "next": "16.5.2",
+    "postgres": "^3.4.11",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "server-only": "^0.0.1",
     "sharp": "^0.35.6"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
     "@types/node": "^24.19.5",
     "@types/react": "^19",
     "@types/react-dom": "^19",

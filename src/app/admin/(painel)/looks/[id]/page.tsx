@@ -13,7 +13,7 @@ export default async function EditLook({ params, searchParams }: { params: Promi
   await requireUser();
   const id = Number((await params).id);
   const sp = await searchParams;
-  const l = Number.isInteger(id) ? adminGetLook(id) : null;
+  const l = Number.isInteger(id) ? (await adminGetLook(id)) : null;
   if (!l) notFound();
   return (
     <>
@@ -37,7 +37,7 @@ export default async function EditLook({ params, searchParams }: { params: Promi
       ) : null}
       <LookForm
         key={l.id + String(l.mediaId) + l.status}
-        products={pickableProducts()}
+        products={(await pickableProducts())}
         v={{
           id: l.id,
           title: l.title,

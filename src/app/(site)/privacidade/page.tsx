@@ -3,8 +3,8 @@ import { getSettings, pub } from "@/server/settings";
 
 export const metadata: Metadata = { title: "Privacidade", alternates: { canonical: "/privacidade" } };
 
-export default function PrivacyPage() {
-  const s = getSettings();
+export default async function PrivacyPage() {
+  const s = (await getSettings());
   const email = pub(s.email);
   return (
     <>

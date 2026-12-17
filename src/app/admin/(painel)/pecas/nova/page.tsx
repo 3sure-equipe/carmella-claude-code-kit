@@ -19,7 +19,7 @@ export default async function NewProduct() {
         </div>
       </div>
       <ProductForm
-        categories={listCategories()}
+        categories={(await listCategories())}
         v={{ id: null, name: "", description: "", categoryId: null, price: "", showPrice: true, colors: "", sizes: "", occasions: [], styles: [], isNew: true, isFeatured: false, status: "draft", sort: 0, images: [] }}
       />
     </>

@@ -13,7 +13,7 @@ const VERIFIED_KEYS = ["whatsapp", "phone", "email", "address", "hours", "instag
 
 export async function saveSettingsAction(_: SettingsState, f: FormData): Promise<SettingsState> {
   await requireUser();
-  const cur = getSettings();
+  const cur = await getSettings();
   const s = (k: string, max = 4000) => String(f.get(k) ?? "").trim().slice(0, max);
   const next: SiteSettings = { ...cur };
   next.storeName = s("storeName", 80) || cur.storeName;
@@ -39,8 +39,8 @@ export async function saveSettingsAction(_: SettingsState, f: FormData): Promise
   if (next.email.value && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(next.email.value)) return { error: "E-mail inválido." };
 
   // fotos (ids mantidos + novos uploads)
-  const keep = (name: string) => {
-    const allowed = getMedia(f.getAll(name).map(Number));
+  const keep = async (name: string) => {
+    const allowed = await getMedia(f.getAll(name).map(Number));
     return f
       .getAll(name)
       .map(Number)
@@ -51,15 +51,15 @@ export async function saveSettingsAction(_: SettingsState, f: FormData): Promise
     const logo = await uploadFromForm(f, "logoImage", "Logotipo Carmella");
     const about = await uploadFromForm(f, "aboutImages", "Carmella Boutique");
     const store = await uploadFromForm(f, "storeImages", "Espaço da Carmella Boutique");
-    next.heroMediaId = hero[0] ?? keep("heroKeep")[0] ?? null;
-    next.logoMediaId = logo[0] ?? keep("logoKeep")[0] ?? null;
-    next.aboutMediaIds = [...keep("aboutKeep"), ...about];
-    next.storeMediaIds = [...keep("storeKeep"), ...store];
+    next.heroMediaId = hero[0] ?? (await keep("heroKeep"))[0] ?? null;
+    next.logoMediaId = logo[0] ?? (await keep("logoKeep"))[0] ?? null;
+    next.aboutMediaIds = [...(await keep("aboutKeep")), ...about];
+    next.storeMediaIds = [...(await keep("storeKeep")), ...store];
   } catch (e) {
     if (e instanceof UploadError) return { error: e.message };
     throw e;
   }
-  saveSettings(next);
+  await saveSettings(next);
   revalidatePath("/", "layout");
   return { ok: true };
 }
@@ -68,7 +68,7 @@ export async function updateMediaAction(_: SettingsState, f: FormData): Promise<
   await requireUser();
   const id = Number(f.get("id"));
   if (!Number.isInteger(id)) return { error: "Foto inválida." };
-  updateMediaMeta(id, {
+  await updateMediaMeta(id, {
     alt: String(f.get("alt") ?? "").trim().slice(0, 200),
     source: String(f.get("source") ?? "").trim().slice(0, 200),
     license: String(f.get("license") ?? "").trim().slice(0, 200),

@@ -12,7 +12,7 @@ import { getSettings, pub } from "@/server/settings";
 type Params = Promise<{ slug: string }>;
 
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
-  const look = getPublishedLookBySlug((await params).slug);
+  const look = (await getPublishedLookBySlug((await params).slug));
   if (!look) return { title: "Look não encontrado" };
   return { title: look.title, description: look.description || `Look ${look.title} — Carmella Boutique.`, alternates: { canonical: `/looks/${look.slug}` } };
 }
@@ -24,9 +24,9 @@ function priceLabel(p: Product) {
 }
 
 export default async function LookPage({ params }: { params: Params }) {
-  const look = getPublishedLookBySlug((await params).slug);
+  const look = (await getPublishedLookBySlug((await params).slug));
   if (!look) notFound();
-  const s = getSettings();
+  const s = (await getSettings());
   return (
     <div className="wrap pdp">
       <div className="ratio ratio-tall">

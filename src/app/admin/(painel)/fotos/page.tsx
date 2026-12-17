@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Fotos" };
 
 export default async function MediaInventory() {
   await requireUser();
-  const media = listAllMedia();
+  const media = (await listAllMedia());
   return (
     <>
       <div className="admin-head">

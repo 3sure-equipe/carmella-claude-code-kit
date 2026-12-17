@@ -14,7 +14,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import sharp from "sharp";
-import { getDb } from "../src/server/db";
+import { closeDb, getDb } from "../src/server/db";
 import { listCategories, saveCategory, saveLook, saveProduct } from "../src/server/catalog";
 import { saveUpload } from "../src/server/media";
 import { savePromotion } from "../src/server/promotions";
@@ -22,23 +22,11 @@ import { getSettings, saveSettings } from "../src/server/settings";
 import { validatePromotion } from "../src/lib/promotion-input";
 import { dateToStoreLocal } from "../src/lib/time";
 
-const db = getDb();
 const dirArg = process.argv.indexOf("--dir");
 const DIR = path.resolve(dirArg > -1 ? process.argv[dirArg + 1] : "data/instagram");
 const LICENSE =
   "Instagram oficial da Carmella — uso autorizado para a apresentação (dez/2026). Confirmar autorização da modelo e do fotógrafo antes de publicar.";
 
-if (db.prepare("SELECT 1 FROM products WHERE is_demo = 0 LIMIT 1").get()) {
-  console.error("Já existem peças reais cadastradas. Script interrompido para não duplicar nada.");
-  process.exit(1);
-}
-
-// 1. Remove os itens de demonstração (e as promoções ligadas a eles).
-db.prepare("DELETE FROM looks WHERE is_demo = 1").run();
-db.prepare(
-  "DELETE FROM promotions WHERE id IN (SELECT DISTINCT pi.promotion_id FROM promotion_items pi JOIN products p ON p.id = pi.product_id WHERE p.is_demo = 1)",
-).run();
-db.prepare("DELETE FROM products WHERE is_demo = 1").run();
 
 const postUrl = (file: string) => `https://www.instagram.com/carmellastaevie_oficial/p/${file.replace(/-\d+\.jpg$/, "")}/`;
 
@@ -53,23 +41,37 @@ async function photo(file: string, alt: string, crop?: { left: number; top: numb
   return m.id;
 }
 
-function ensureCat(name: string, sort: number) {
-  let c = listCategories().find((x) => x.name === name);
+async function ensureCat(name: string, sort: number) {
+  let c = (await listCategories()).find((x) => x.name === name);
   if (!c) {
-    saveCategory(null, name, sort);
-    c = listCategories().find((x) => x.name === name)!;
+    await saveCategory(null, name, sort);
+    c = (await listCategories()).find((x) => x.name === name)!;
   }
   return c.id;
 }
 
 async function main() {
-  const conjuntos = ensureCat("Conjuntos", 1);
-  const saias = ensureCat("Saias", 2);
-  const blusas = ensureCat("Blusas", 3);
+  const db = await getDb();
+  if (await db.get("SELECT 1 FROM products WHERE is_demo = 0 LIMIT 1")) {
+    console.error("Já existem peças reais cadastradas. Script interrompido para não duplicar nada.");
+    process.exitCode = 1;
+    return;
+  }
+
+  // 1. Remove os itens de demonstração (e as promoções ligadas a eles).
+  await db.run("DELETE FROM looks WHERE is_demo = 1");
+  await db.run(
+    "DELETE FROM promotions WHERE id IN (SELECT DISTINCT pi.promotion_id FROM promotion_items pi JOIN products p ON p.id = pi.product_id WHERE p.is_demo = 1)",
+  );
+  await db.run("DELETE FROM products WHERE is_demo = 1");
+
+  const conjuntos = await ensureCat("Conjuntos", 1);
+  const saias = await ensureCat("Saias", 2);
+  const blusas = await ensureCat("Blusas", 3);
   for (const old of ["Vestidos", "Alfaiataria"]) {
-    const c = listCategories().find((x) => x.name === old);
-    const used = c && db.prepare("SELECT 1 FROM products WHERE category_id = ? LIMIT 1").get(c.id);
-    if (c && !used) db.prepare("DELETE FROM categories WHERE id = ?").run(c.id);
+    const c = (await listCategories()).find((x) => x.name === old);
+    const used = c && (await db.get("SELECT 1 FROM products WHERE category_id = ? LIMIT 1", c.id));
+    if (c && !used) await db.run("DELETE FROM categories WHERE id = ?", c.id);
   }
 
   const P = {
@@ -94,7 +96,7 @@ async function main() {
 
   // 2. Peças (preços e tamanhos são de EXEMPLO)
   const base = { showPrice: true, status: "published" as const };
-  const linho = saveProduct(null, {
+  const linho = await saveProduct(null, {
     ...base,
     name: "Conjunto Carmim em linho",
     description:
@@ -110,7 +112,7 @@ async function main() {
     sort: 1,
     imageIds: [P.linho1, P.linho2],
   });
-  const saia = saveProduct(null, {
+  const saia = await saveProduct(null, {
     ...base,
     name: "Saia midi de couro caramelo",
     description: "O clássico que nunca perde a sofisticação. Saia midi de couro em tom caramelo, com fenda frontal.",
@@ -125,7 +127,7 @@ async function main() {
     sort: 2,
     imageIds: [P.saia1, P.saia3],
   });
-  const blusa = saveProduct(null, {
+  const blusa = await saveProduct(null, {
     ...base,
     name: "Blusa de seda frente única",
     description: "Seda off-white com gola alta e recorte americano. Combina com couro, alfaiataria e jeans.",
@@ -140,7 +142,7 @@ async function main() {
     sort: 3,
     imageIds: [P.saia2, P.saia3],
   });
-  const couro = saveProduct(null, {
+  const couro = await saveProduct(null, {
     ...base,
     name: "Conjunto em couro Carol Rossato",
     description:
@@ -156,7 +158,7 @@ async function main() {
     sort: 0,
     imageIds: [P.couro1, P.couro2, P.couro3],
   });
-  const lafort = saveProduct(null, {
+  const lafort = await saveProduct(null, {
     ...base,
     name: "Conjunto Lafort verde-oliva",
     description:
@@ -174,7 +176,7 @@ async function main() {
   });
 
   // 3. Looks
-  saveLook(null, {
+  await saveLook(null, {
     title: "Couro e seda",
     description: "Saia midi de couro caramelo com blusa de seda frente única: o clássico que nunca perde a sofisticação.",
     mediaId: P.saia1,
@@ -182,7 +184,7 @@ async function main() {
     sort: 0,
     productIds: [saia, blusa],
   });
-  saveLook(null, {
+  await saveLook(null, {
     title: "Tons de terra em couro",
     description: "Colete e calça em couro caramelo, para quem gosta de um look marcante sem exageros.",
     mediaId: P.couro1,
@@ -190,7 +192,7 @@ async function main() {
     sort: 1,
     productIds: [couro],
   });
-  saveLook(null, {
+  await saveLook(null, {
     title: "Linho para os dias de sol",
     description: "Conjunto leve de linho cru, do passeio no centro à viagem de fim de semana.",
     mediaId: P.linho2,
@@ -198,7 +200,7 @@ async function main() {
     sort: 2,
     productIds: [linho],
   });
-  saveLook(null, {
+  await saveLook(null, {
     title: "Verde-oliva Lafort",
     description: "Tecido tecnológico, corte impecável e um tom sofisticado.",
     mediaId: P.lafort1,
@@ -208,8 +210,8 @@ async function main() {
   });
 
   // 4. Dados da loja (para a apresentação: telefone fixo indicado pela cliente)
-  const s = getSettings();
-  saveSettings({
+  const s = await getSettings();
+  await saveSettings({
     ...s,
     whatsapp: { ...s.whatsapp, value: "555137231307", verified: true, source: "Bio do Instagram oficial; número indicado pela cliente (dez/2026)." },
     phone: { ...s.phone, value: "(51) 3723-1307", verified: true, source: "Número indicado pela cliente (dez/2026)." },
@@ -225,7 +227,7 @@ async function main() {
   });
 
   // 5. Promoção de EXEMPLO (para mostrar a aba Promoções)
-  const owner = db.prepare("SELECT id FROM users ORDER BY id LIMIT 1").get() as { id: number } | undefined;
+  const owner = await db.get<{ id: number }>("SELECT id FROM users ORDER BY id LIMIT 1");
   const now = new Date();
   const v = validatePromotion({
     title: "Especial de Natal",
@@ -243,10 +245,10 @@ async function main() {
     ],
   });
   if (!v.ok) throw new Error("Promoção de exemplo inválida: " + JSON.stringify(v.errors));
-  savePromotion(null, v.value, true, owner?.id ?? null);
+  await savePromotion(null, v.value, true, owner?.id ?? null);
 
   console.log("Apresentação montada: 5 peças, 4 looks, 1 foto da loja e 1 promoção de exemplo.");
   console.log("Lembrete: preços, tamanhos e a promoção são valores de exemplo.");
 }
 
-main();
+main().finally(closeDb);

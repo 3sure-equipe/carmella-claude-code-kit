@@ -12,9 +12,8 @@ const nextConfig: NextConfig = {
   // para que promoções agendadas/expiradas reflitam o horário atual.
   cacheComponents: false,
   poweredByHeader: false,
-  serverExternalPackages: ["sharp"],
-  // Retrato do banco e das fotos para hospedagens sem disco (ver scripts/snapshot.ts)
-  outputFileTracingIncludes: { "/**": ["./deploy-data/**/*"] },
+  // PGlite (Postgres embutido) só é usado sem DATABASE_URL: desenvolvimento local e testes
+  serverExternalPackages: ["sharp", "@electric-sql/pglite"],
   experimental: {
     serverActions: { bodySizeLimit: "15mb" },
   },

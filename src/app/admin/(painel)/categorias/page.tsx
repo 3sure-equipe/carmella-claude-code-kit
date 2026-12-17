@@ -7,8 +7,8 @@ export const metadata: Metadata = { title: "Categorias" };
 
 export default async function Categories() {
   await requireUser();
-  const products = adminListProducts();
-  const cats = listCategories().map((c) => ({ ...c, count: products.filter((p) => p.categoryId === c.id).length }));
+  const products = (await adminListProducts());
+  const cats = (await listCategories()).map((c) => ({ ...c, count: products.filter((p) => p.categoryId === c.id).length }));
   return (
     <>
       <div className="admin-head">

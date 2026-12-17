@@ -16,7 +16,7 @@ export default async function EditPromotion({ params, searchParams }: { params: 
   await requireUser();
   const id = Number((await params).id);
   const sp = await searchParams;
-  const p = Number.isInteger(id) ? getPromotion(id) : null;
+  const p = Number.isInteger(id) ? (await getPromotion(id)) : null;
   if (!p) notFound();
   const ended = p.effective === "ended";
   return (
@@ -49,7 +49,7 @@ export default async function EditPromotion({ params, searchParams }: { params: 
         <PromotionForm
           id={p.id}
           currentStatus={p.status}
-          products={pickableProducts()}
+          products={(await pickableProducts())}
           initial={{
             title: p.title,
             reason: p.reason,

@@ -8,7 +8,7 @@
  * Nunca coloque a senha no código ou em arquivos versionados.
  */
 import readline from "node:readline";
-import { getDb } from "../src/server/db";
+import { closeDb, getDb } from "../src/server/db";
 import { hashPassword, passwordProblems } from "../src/server/password";
 
 function arg(name: string): string | undefined {
@@ -60,16 +60,16 @@ async function main() {
     process.exit(1);
   }
   const hash = await hashPassword(password);
-  const db = getDb();
-  const existing = db.prepare("SELECT id FROM users WHERE email = ?").get(email) as { id: number } | undefined;
+  const db = await getDb();
+  const existing = await db.get<{ id: number }>("SELECT id FROM users WHERE lower(email) = ?", email);
   if (existing) {
-    db.prepare("UPDATE users SET password_hash = ?, name = ?, role = ? WHERE id = ?").run(hash, name, role, existing.id);
-    db.prepare("DELETE FROM sessions WHERE user_id = ?").run(existing.id);
+    await db.run("UPDATE users SET password_hash = ?, name = ?, role = ? WHERE id = ?", hash, name, role, existing.id);
+    await db.run("DELETE FROM sessions WHERE user_id = ?", existing.id);
     console.log(`Senha redefinida para ${email}.`);
   } else {
-    db.prepare("INSERT INTO users (email, name, password_hash, role) VALUES (?, ?, ?, ?)").run(email, name, hash, role);
+    await db.run("INSERT INTO users (email, name, password_hash, role) VALUES (?, ?, ?, ?)", email, name, hash, role);
     console.log(`Usuária criada: ${email} (${role === "owner" ? "proprietária" : "equipe"}). Entre em /admin/login.`);
   }
 }
 
-main();
+main().finally(closeDb);

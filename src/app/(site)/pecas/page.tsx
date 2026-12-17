@@ -26,17 +26,17 @@ export default async function CatalogPage({ searchParams }: { searchParams: SP }
     estilo: one(sp.estilo),
     promo: one(sp.promo) === "1" ? "1" : undefined,
   };
-  const facets = catalogFacets();
-  const products = listPublishedProducts({
+  const facets = (await catalogFacets());
+  const products = (await listPublishedProducts({
     category: current.categoria,
     size: current.tamanho,
     color: current.cor,
     occasion: current.ocasiao,
     style: current.estilo,
     promo: !!current.promo,
-  });
+  }));
   const hasFilters = Object.values(current).some(Boolean);
-  const s = getSettings();
+  const s = (await getSettings());
   const whats = waLink(pub(s.whatsapp), "Olá, Carmella! Não encontrei no site o que procuro. Podem me ajudar?");
 
   const href = (key: keyof typeof current, value?: string) => {

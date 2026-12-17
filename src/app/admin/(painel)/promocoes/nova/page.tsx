@@ -20,7 +20,7 @@ export default async function NewPromotion() {
           <p>Preencha os quatro passos. Você pode salvar como rascunho e publicar depois.</p>
         </div>
       </div>
-      <PromotionForm id={null} initial={emptyPromotion()} products={pickableProducts()} currentStatus={null} />
+      <PromotionForm id={null} initial={emptyPromotion()} products={(await pickableProducts())} currentStatus={null} />
     </>
   );
 }
