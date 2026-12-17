@@ -1,4 +1,5 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "framework": "nextjs"
+  "framework": "nextjs",
+  "ignoreCommand": "if [ -f deploy-data/carmella.db ]; then echo 'Com dados da apresentação: build segue.'; exit 1; else echo 'Sem deploy-data (fora do GitHub): build pulado para não publicar um site vazio.'; exit 0; fi"
 }

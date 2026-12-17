@@ -126,4 +126,8 @@ npx vercel deploy --prod               # publica
 ```
 
 Variáveis no projeto Vercel: `DATA_DIR=/tmp/carmella`, `SEED_DATA_DIR=deploy-data`, `NOINDEX=1`, `SITE_URL`.
+O projeto Vercel está ligado ao GitHub, mas `deploy-data/` fica fora do repositório (tem o hash da senha de teste
+e fotos sem autorização registrada). Por isso o `ignoreCommand` do `vercel.json` pula os deploys vindos de push:
+sem ele, cada push publicaria um site vazio. Os deploys continuam saindo do computador, com o comando acima.
+
 Para o site definitivo, use hospedagem com disco ou um banco na nuvem (ver “Publicar”).
