@@ -7,20 +7,23 @@
 
 :root {
   /* cores */
-  --cream: #f8f3eb;
-  --paper: #efe6d8;
-  --sand: #e2d4bf;
+  --cream: #f8f3eb; /* texto claro sobre fundos escuros */
+  --bg: #ebdfcc; /* fundo do site: bege linho */
+  --bg-glass: rgba(235, 223, 204, 0.92);
+  --field: #f6efe3; /* campos e caixas sobre o fundo bege */
+  --paper: #e3d5be;
+  --sand: #d6c3a6;
   --cocoa: #5a4034;
   --cocoa-deep: #3d2b22;
   --ink: #2a1f19;
-  --muted: #6b5a4e;
+  --muted: #615046;
   --leaf: #4f9a5c; /* verde do logo — usar sobre fundos escuros */
-  --leaf-deep: #2f6b3c; /* verde legível sobre claro (≥ 5:1) */
+  --leaf-deep: #295f35; /* verde legível sobre claro (≥ 5:1) */
   --clay: #b2643d;
   --ember: #9a2e24; /* vermelho queimado — promoções e detalhes */
   --line: rgba(42, 31, 25, 0.14);
   --line-strong: rgba(42, 31, 25, 0.3);
-  --focus: #2f6b3c;
+  --focus: #295f35;
 
   /* tipografia */
   --font-display: var(--font-cormorant), "Cormorant Garamond", Georgia, serif;
@@ -67,7 +70,7 @@ html {
 
 body {
   margin: 0;
-  background: var(--cream);
+  background: var(--bg);
   color: var(--ink);
   font-family: var(--font-body);
   font-size: var(--step-0);
@@ -348,7 +351,7 @@ textarea {
   position: sticky;
   top: 0;
   z-index: 40;
-  background: rgba(248, 243, 235, 0.92);
+  background: var(--bg-glass);
   backdrop-filter: saturate(1.4) blur(10px);
   border-bottom: 1px solid var(--line);
 }
@@ -925,7 +928,7 @@ textarea {
   height: 42px;
   border-radius: 50%;
   border: 0;
-  background: rgba(248, 243, 235, 0.92);
+  background: var(--bg-glass);
   display: grid;
   place-items: center;
   cursor: pointer;
@@ -1441,7 +1444,7 @@ textarea {
   padding: 0.6em 0.85em;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
-  background: #fff;
+  background: var(--field);
   transition: border-color var(--dur) var(--ease);
 }
 .input:hover,
@@ -1481,7 +1484,7 @@ textarea {
 .alert {
   padding: var(--space-4) var(--space-5);
   border-left: 3px solid var(--ink);
-  background: #fff;
+  background: var(--field);
   display: grid;
   gap: var(--space-2);
 }
