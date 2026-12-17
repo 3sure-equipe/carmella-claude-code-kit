@@ -37,7 +37,7 @@ async function main() {
   const email = arg("email")?.trim().toLowerCase();
   const name = arg("name")?.trim() || "Carmella";
   const role = arg("role") === "admin" ? "admin" : "owner";
-  if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+  if (!email || !/^[^@\s]+@[^@\s]+$/.test(email)) {
     console.error('Uso: npm run create-owner -- --email voce@exemplo.com --name "Seu nome" [--role admin]');
     process.exit(1);
   }
