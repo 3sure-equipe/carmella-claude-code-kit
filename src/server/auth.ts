@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { getDb } from "./db";
 
 export const SESSION_COOKIE = "carmella_session";
-const SESSION_DAYS = 7;
+const SESSION_DAYS = 30; // login lembrado por 30 dias no aparelho (pedido da loja)
 
 export type SessionUser = { id: number; email: string; name: string; role: "owner" | "admin" };
 
