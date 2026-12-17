@@ -1,0 +1,7 @@
+# Nunca enviar dados locais, segredos ou backups
+/data
+.env*
+!.env.example
+.next
+node_modules
+*.tsbuildinfo
